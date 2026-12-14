@@ -14,9 +14,9 @@ repositories when needed. Add interfaces or layers when they solve a concrete
 problem rather than scaffolding them for every feature.
 
 `GET /health` reports process liveness only; it does not check external
-dependencies or database readiness. Authentication, ORM choice, and migration
-off Supabase are separate future decisions. No production service is configured
-by the starter.
+dependencies or database readiness. Drizzle and Better Auth are an early
+foundation for the future replacement database. Supabase remains authoritative
+until the separately approved cutover.
 
 ## Project setup
 
@@ -31,8 +31,8 @@ delete local database data, explicitly use `docker compose down -v`.
 
 The local connection is
 `postgresql://nascente:local-development-only@127.0.0.1:5432/nascente_dev`.
-These credentials are for local development only. Production uses a separate
-database server; never use this Compose file or its credentials in production.
+These credentials are for local development only; never use this Compose file
+or its credentials in production.
 
 CI checks lint, types, unit and end-to-end tests, the build, local PostgreSQL,
 and the production Docker image. Husky runs lint-staged, typechecking, and unit
