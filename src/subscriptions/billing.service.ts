@@ -1,0 +1,182 @@
+import { Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { Cron } from '@nestjs/schedule';
+import { and, eq, lt } from 'drizzle-orm';
+import { z } from 'zod';
+import {
+  DatabaseService,
+  type Transaction,
+} from '../database/database.service.js';
+import { profiles, events, pendingBilling } from '../database/schema.js';
+
+export const event = z.object({
+  id: z.string().min(1),
+  type: z.string(),
+  app_user_id: z.string().optional(),
+  event_timestamp_ms: z.int().positive(),
+  purchased_at_ms: z.int().nullish(),
+  entitlement_ids: z.array(z.string()).nullish(),
+  transferred_from: z.array(z.string()).optional(),
+  transferred_to: z.array(z.string()).optional(),
+  environment: z.string().optional(),
+});
+
+const grants = [
+  'INITIAL_PURCHASE',
+  'RENEWAL',
+  'PRODUCT_CHANGE',
+  'UNCANCELLATION',
+  'NON_RENEWING_PURCHASE',
+];
+
+@Injectable()
+export class BillingService {
+  constructor(private database: DatabaseService) {}
+
+  async entitlement(id: string) {
+    const key = process.env.REVENUECAT_API_KEY;
+    if (!key)
+      throw new ServiceUnavailableException(
+        'Billing reconciliation unavailable',
+      );
+    const response = await fetch(
+      'https://api.revenuecat.com/v1/subscribers/' + encodeURIComponent(id),
+      {
+        headers: { Authorization: 'Bearer ' + key },
+        signal: AbortSignal.timeout(8000),
+      },
+    );
+    if (!response.ok) throw new ServiceUnavailableException();
+    const { subscriber } = z
+      .object({
+        subscriber: z.object({
+          entitlements: z.object({
+            pro: z
+              .object({
+                expires_date: z.string().nullable(),
+                grace_period_expires_date: z.string().nullish(),
+              })
+              .optional(),
+          }),
+        }),
+      })
+      .parse(await response.json());
+    const pro = subscriber.entitlements.pro;
+    return (
+      !!pro &&
+      (!pro.expires_date ||
+        Date.parse(pro.expires_date) > Date.now() ||
+        Date.parse(pro.grace_period_expires_date ?? '') > Date.now())
+    );
+  }
+
+  async accept(e: z.infer<typeof event>) {
+    if (process.env.NODE_ENV === 'production' && e.environment === 'SANDBOX')
+      return { ignored: true };
+    const transfer = e.type === 'TRANSFER';
+    const granted = grants.includes(e.type);
+    if (
+      !transfer &&
+      ((!granted && e.type !== 'EXPIRATION') ||
+        (e.entitlement_ids?.length && !e.entitlement_ids.includes('pro')))
+    )
+      return { ignored: true };
+    const accounts = transfer
+      ? [...(e.transferred_from ?? []), ...(e.transferred_to ?? [])]
+      : [e.app_user_id];
+    const ids = Array.from(
+      new Set(
+        accounts.filter(
+          (id): id is string => !!id && z.uuid().safeParse(id).success,
+        ),
+      ),
+    ).sort();
+
+    if (!ids.length) return { ignored: true };
+    const db = this.database.db;
+    const [processed] = await db
+      .select()
+      .from(events)
+      .where(eq(events.id, e.id));
+    if (processed) return { duplicate: true };
+    const changes = await Promise.all(
+      ids.map(async (userId) => ({
+        userId,
+        eventAt: e.event_timestamp_ms,
+        purchasedAt: new Date(e.purchased_at_ms ?? e.event_timestamp_ms),
+        active:
+          transfer || !e.entitlement_ids?.length
+            ? await this.entitlement(userId)
+            : granted,
+      })),
+    );
+    return db.transaction(async (tx) => {
+      const [receipt] = await tx
+        .insert(events)
+        .values({ id: e.id })
+        .onConflictDoNothing()
+        .returning();
+      if (!receipt) return { duplicate: true };
+      for (const change of changes) {
+        if (!(await this.apply(tx, change))) {
+          await tx
+            .insert(pendingBilling)
+            .values(change)
+            .onConflictDoUpdate({
+              target: pendingBilling.userId,
+              set: change,
+              setWhere: lt(pendingBilling.eventAt, change.eventAt),
+            });
+        }
+      }
+      return { ok: true };
+    });
+  }
+
+  private async apply(
+    tx: Transaction,
+    change: typeof pendingBilling.$inferSelect,
+  ) {
+    const { userId, active, eventAt, purchasedAt } = change;
+    const [profile] = await tx
+      .select()
+      .from(profiles)
+      .where(eq(profiles.id, userId))
+      .for('update');
+    if (!profile) return false;
+    if (profile.billingEvent === null || profile.billingEvent < eventAt) {
+      await tx
+        .update(profiles)
+        .set({
+          tier: active ? 'pro' : 'free',
+          proSince: active ? (profile.proSince ?? purchasedAt) : null,
+          billingEvent: eventAt,
+          updatedAt: new Date(),
+        })
+        .where(eq(profiles.id, userId));
+    }
+    return true;
+  }
+
+  @Cron('*/10 * * * *')
+  async reconcile() {
+    if (process.env.JOBS_ENABLED !== 'true') return;
+    const db = this.database.db;
+    const pending = await db
+      .select({ change: pendingBilling })
+      .from(pendingBilling)
+      .innerJoin(profiles, eq(profiles.id, pendingBilling.userId))
+      .limit(100);
+    for (const { change } of pending)
+      await db.transaction(async (tx) => {
+        if (await this.apply(tx, change))
+          await tx
+            .delete(pendingBilling)
+            .where(
+              and(
+                eq(pendingBilling.userId, change.userId),
+                eq(pendingBilling.eventAt, change.eventAt),
+              ),
+            );
+      });
+  }
+}

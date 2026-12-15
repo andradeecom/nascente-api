@@ -1,3 +1,4 @@
+import { validateEnvironment } from './config.js';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module.js';
 import { mountAuth } from './auth/mount-auth.js';
@@ -8,9 +9,11 @@ async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     bodyParser: false,
   });
+  validateEnvironment(process.env);
   mountAuth(app);
   setupSwagger(app);
   app.enableShutdownHooks();
   await app.listen(process.env.PORT ?? 3000);
 }
+
 await bootstrap();

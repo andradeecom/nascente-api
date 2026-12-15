@@ -8,6 +8,34 @@
       "when": 1797272960924,
       "tag": "0000_orange_silver_centurion",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797319985273,
+      "tag": "0001_domains",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797320603066,
+      "tag": "0002_usage_counters",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797339843887,
+      "tag": "0003_generation_reservations",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797340055214,
+      "tag": "0004_billing_replay",
+      "breakpoints": true
     }
   ]
 }
