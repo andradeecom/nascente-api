@@ -23,19 +23,9 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
       - run: pnpm typecheck
-      - run: pnpm test
       - run: pnpm build
-      - name: Start disposable local database
-        run: docker compose up -d --wait
-      - name: Verify database connectivity
-        run: docker compose exec -T postgres psql -U nascente -d nascente_dev -c 'SELECT 1'
-      - name: Migrate and test authentication
-        env:
-          DATABASE_URL: postgresql://nascente:local-development-only@127.0.0.1:5432/nascente_dev
-          TEST_DATABASE_URL: postgresql://nascente:local-development-only@127.0.0.1:5432/nascente_dev
-        run: |
-          pnpm db:migrate
-          pnpm test:e2e
+      - name: Run unit and isolated PostgreSQL integration tests
+        run: pnpm test:all
       - name: Build production image
         run: docker build -t nascente-api:ci .
       - name: Smoke test production image
@@ -46,7 +36,6 @@ jobs:
         if: always()
         run: |
           docker rm -f nascente-api-ci || true
-          docker compose down -v
 
   deploy:
     name: Deploy to Coolify
