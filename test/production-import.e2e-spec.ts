@@ -33,6 +33,7 @@ describe('production migration CLI on disposable databases', () => {
     target = new pg.Client(env.MIGRATION_TARGET_URL);
     await target.connect();
     await source.query(`create schema auth;
+ create table auth.mfa_factors(status text);
  create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz,raw_user_meta_data jsonb,created_at timestamptz default now(),updated_at timestamptz default now(),deleted_at timestamptz,is_anonymous boolean default false,banned_until timestamptz,encrypted_password text);
  create table auth.identities(id uuid default gen_random_uuid(),user_id uuid,provider text,provider_id text,identity_data jsonb,created_at timestamptz default now(),updated_at timestamptz default now());`);
     await source.query(
@@ -69,6 +70,14 @@ describe('production migration CLI on disposable databases', () => {
     expect(result.status, result.stderr).toBe(success ? 0 : 1);
     return success ? JSON.parse(result.stdout) : null;
   }
+  it('refuses to drop verified second factors', async () => {
+    await source.query("insert into auth.mfa_factors values('verified')");
+    try {
+      run('preflight', false);
+    } finally {
+      await source.query('delete from auth.mfa_factors');
+    }
+  });
   it('checks, encrypts, rolls back, confirms, imports and reconciles exactly once', async () => {
     run('preflight');
     const { snapshot } = run('export');

@@ -128,6 +128,13 @@ export async function readSource() {
       // PostgreSQL raises instead of returning a partial snapshot when a policy would filter rows.
       await client.query('set local row_security = off');
       await client.query("set local time zone 'UTC'");
+      const factors = await client.query(
+        "select 1 from auth.mfa_factors where status = 'verified' limit 1",
+      );
+      requireSafe(
+        !factors.rowCount,
+        'Resolve verified MFA factors before migration',
+      );
       const people = await rows(
         client,
         `select id,lower(trim(email)) email,email_confirmed_at is not null email_verified,
