@@ -28,12 +28,15 @@
     "prepare": "husky",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:all": "pnpm test && pnpm test:e2e",
+    "test:all": "pnpm test && node --test scripts/migration/avatars.test.mjs && pnpm test:e2e",
     "test:e2e:cov": "pnpm test:e2e --coverage",
     "test:cov": "vitest run --coverage",
     "test:debug": "vitest --inspect-brk --no-file-parallelism",
     "test:e2e": "vitest run --config ./vitest.config.e2e.ts",
-    "client:types": "pnpm build && node scripts/client-types.mjs"
+    "client:types": "pnpm build && node scripts/client-types.mjs",
+    "migration:check": "node scripts/migration/cli.mjs check",
+    "migration:reset": "node scripts/migration/cli.mjs reset",
+    "migration:run": "node scripts/migration/cli.mjs run"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1189.0",
