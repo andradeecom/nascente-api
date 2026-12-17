@@ -46,7 +46,18 @@ export function authMail(kind: 'signup' | 'recovery') {
     { user, url }: { user: { email: string }; url: string },
     request?: Request,
   ) => {
-    const copy = COPY[language(request?.headers.get('accept-language'))];
+    const locale = language(request?.headers.get('accept-language'));
+    const copy = COPY[locale];
+    if (kind === 'signup') {
+      const link = new URL(url);
+      if (link.searchParams.get('callbackURL') === '/') {
+        link.searchParams.set(
+          'callbackURL',
+          'nascenteapp://confirm-email?verified=true&locale=' + locale,
+        );
+        url = link.toString();
+      }
+    }
     const item = copy[kind];
     await send(
       user.email,

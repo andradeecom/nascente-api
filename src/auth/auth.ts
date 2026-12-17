@@ -25,6 +25,8 @@ export function createAuth(database: DatabaseService['db']): {
       'DATABASE_URL, BETTER_AUTH_URL and a BETTER_AUTH_SECRET of at least 32 characters are required',
     );
   }
+  const verifyEmail =
+    process.env.NODE_ENV === 'production' || !!process.env.RESEND_API_KEY;
   return betterAuth({
     baseURL: BETTER_AUTH_URL,
     basePath: '/v1/auth',
@@ -53,8 +55,8 @@ export function createAuth(database: DatabaseService['db']): {
     },
     account: { accountLinking: { enabled: true, allowDifferentEmails: false } },
     emailVerification: {
-      sendOnSignUp:
-        process.env.NODE_ENV === 'production' || !!process.env.RESEND_API_KEY,
+      sendOnSignUp: verifyEmail,
+      sendOnSignIn: verifyEmail,
       sendVerificationEmail: authMail('signup'),
     },
     secret: BETTER_AUTH_SECRET,
@@ -65,8 +67,7 @@ export function createAuth(database: DatabaseService['db']): {
     }),
     emailAndPassword: {
       enabled: true,
-      requireEmailVerification:
-        process.env.NODE_ENV === 'production' || !!process.env.RESEND_API_KEY,
+      requireEmailVerification: verifyEmail,
       revokeSessionsOnPasswordReset: true,
       sendResetPassword: authMail('recovery'),
       disableSignUp: process.env.AUTH_ALLOW_SIGN_UP !== 'true',
