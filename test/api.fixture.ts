@@ -4,7 +4,7 @@ import request from 'supertest';
 import { AppModule } from '../src/app.module.js';
 import { mountAuth } from '../src/auth/mount-auth.js';
 
-export function apiFixture() {
+export function apiFixture(options: { closedSignup?: boolean } = {}) {
   let app: NestExpressApplication;
   const secret = crypto.randomUUID();
   const http = () => request(app.getHttpServer());
@@ -13,7 +13,7 @@ export function apiFixture() {
       DATABASE_URL: process.env.TEST_DATABASE_URL,
       BETTER_AUTH_URL: 'http://localhost:3000',
       BETTER_AUTH_SECRET: crypto.randomUUID(),
-      AUTH_ALLOW_SIGN_UP: 'true',
+      AUTH_ALLOW_SIGN_UP: options.closedSignup ? 'false' : 'true',
       REVENUECAT_WEBHOOK_SECRET: secret,
       REVENUECAT_API_KEY: 'fixture',
       R2_ENDPOINT: 'https://test.r2.cloudflarestorage.com',
