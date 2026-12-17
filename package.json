@@ -34,12 +34,9 @@
     "test:debug": "vitest --inspect-brk --no-file-parallelism",
     "test:e2e": "vitest run --config ./vitest.config.e2e.ts",
     "client:types": "pnpm build && node scripts/client-types.mjs",
-    "migration:preflight": "node scripts/migration/cli.mjs preflight",
-    "migration:export": "node scripts/migration/cli.mjs export",
-    "migration:dry-run": "node scripts/migration/cli.mjs dry-run",
-    "migration:avatars": "node scripts/migration/cli.mjs avatars",
-    "migration:apply": "node scripts/migration/cli.mjs apply",
-    "migration:verify": "node scripts/migration/cli.mjs verify"
+    "migration:check": "node scripts/migration/cli.mjs check",
+    "migration:reset": "node scripts/migration/cli.mjs reset",
+    "migration:run": "node scripts/migration/cli.mjs run"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1189.0",

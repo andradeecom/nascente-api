@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import {
   S3Client,
   GetObjectCommand,
+  HeadBucketCommand,
   PutObjectCommand,
 } from '@aws-sdk/client-s3';
 import sharp from 'sharp';
@@ -103,4 +104,10 @@ export async function transferAvatars(
       'R2 avatar checksum mismatch',
     );
   }
+}
+
+export async function checkStorage() {
+  await storage().send(
+    new HeadBucketCommand({ Bucket: process.env.R2_BUCKET }),
+  );
 }

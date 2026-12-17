@@ -38,7 +38,7 @@ const env = process.env;
 
 export function connect(source) {
   const url = new URL(
-    source ? env.MIGRATION_SOURCE_URL : env.MIGRATION_TARGET_URL,
+    source ? env.SOURCE_DATABASE_URL : env.TARGET_DATABASE_URL,
   );
   const db = url.pathname.slice(1);
   const test = env.MIGRATION_MODE === 'test';
@@ -59,14 +59,14 @@ export function connect(source) {
     );
   else {
     requireSafe(
-      ['staging', 'production'].includes(env.MIGRATION_MODE),
-      'Choose staging or production',
+      (env.MIGRATION_MODE ?? 'production') === 'production',
+      'Unexpected migration mode',
     );
     if (source) {
-      const ref = new URL(env.MIGRATION_SUPABASE_ORIGIN).hostname.split('.')[0];
+      const ref = new URL(env.SUPABASE_URL).hostname.split('.')[0];
       requireSafe(
         /^[a-z0-9]+$/.test(ref) &&
-          env.MIGRATION_SUPABASE_ORIGIN === 'https://' + ref + '.supabase.co' &&
+          env.SUPABASE_URL === 'https://' + ref + '.supabase.co' &&
           (host === 'db.' + ref + '.supabase.co' ||
             (host.endsWith('.pooler.supabase.com') &&
               user.endsWith('.' + ref))) &&
@@ -75,14 +75,14 @@ export function connect(source) {
       );
     } else
       requireSafe(
-        host === env.MIGRATION_TARGET_HOST &&
+        host &&
+          host !== new URL(env.SOURCE_DATABASE_URL).hostname &&
           !host.endsWith('.supabase.co') &&
           !host.endsWith('.supabase.com'),
         'Unexpected target host',
       );
   }
-  if (!source)
-    requireSafe(db === env.MIGRATION_TARGET_DB, 'Target database mismatch');
+  requireSafe(db && user, 'Missing database or role');
   return new pg.Pool({
     host: host === '[::1]' ? '::1' : host,
     port: Number(url.port || 5432),
@@ -254,27 +254,101 @@ export async function readSource() {
   }
 }
 
-export async function reconcile(data, mode) {
+const runtimeTables = [
+  schema.session,
+  schema.verification,
+  schema.pendingBilling,
+  schema.events,
+  schema.cache,
+  schema.cleanup,
+  schema.generations,
+];
+const allTables = [...tables, ...runtimeTables];
+
+export function targetName() {
+  const url = new URL(env.TARGET_DATABASE_URL);
+  const destination = url.host + url.pathname;
+  requireSafe(
+    destination === env.MIGRATION_DESTINATION,
+    'Confirm MIGRATION_DESTINATION from the Coolify database resource',
+  );
+  return destination;
+}
+
+async function withTarget(work) {
   const pool = connect(false);
-  let existing = false;
   try {
     await drizzle(pool).transaction(async (tx) => {
+      await tx.execute(sql`set local search_path = pg_catalog, public`);
       await tx.execute(sql`set local row_security = off`);
-      await tx.execute(sql`select pg_advisory_xact_lock(947264)`);
       await tx.execute(sql`set local lock_timeout='10s'`);
-      for (const table of tables)
-        await tx.execute(sql`lock table ${table} in share row exclusive mode`);
-      const conflicts = await tx.execute(
-        sql`select exists(select from public.session) or exists(select from public.verification) or exists(select from public.pending_billing) or exists(select from public.billing_events) as populated`,
+      await tx.execute(sql`select pg_advisory_xact_lock(947264)`);
+      const result = await tx.execute(
+        sql`select current_database() as db, to_regnamespace('auth') as auth`,
+      );
+      const dest = new URL(env.TARGET_DATABASE_URL);
+      requireSafe(
+        result.rows[0].db === dest.pathname.slice(1) && !result.rows[0].auth,
+        'Unexpected target database',
+      );
+      await work(tx);
+    });
+  } finally {
+    await pool.end();
+  }
+}
+
+export async function resetPreview(confirmation) {
+  requireSafe(
+    confirmation === targetName(),
+    'Confirm the exact preview host and database',
+  );
+  await withTarget(async (tx) => {
+    const marker = await tx.execute(
+      sql`select to_regclass('public.nascente_migration_preview') as preview`,
+    );
+    requireSafe(
+      marker.rows[0].preview,
+      'Only a verification copy can be reset',
+    );
+    const result = await tx.execute(
+      sql`select destination from public.nascente_migration_preview for update`,
+    );
+    requireSafe(
+      result.rows.length === 1 && result.rows[0].destination === confirmation,
+      'Preview target mismatch',
+    );
+    // No CASCADE. An unexpected foreign key must prevent the reset.
+    await tx.execute(sql`truncate table ${sql.join(allTables, sql`, `)}`);
+    await tx.execute(sql`drop table public.nascente_migration_preview`);
+  });
+}
+
+export async function reconcile(data, mode) {
+  try {
+    await withTarget(async (tx) => {
+      const marker = await tx.execute(
+        sql`select to_regclass('public.nascente_migration_preview') as preview`,
       );
       requireSafe(
-        !conflicts.rows[0].populated,
-        'Resolve existing sessions, verifications or billing state',
+        !marker.rows[0].preview,
+        'Reset the existing verification copy first',
       );
-      existing = !!(
-        await tx.select({ id: schema.user.id }).from(schema.user).limit(1)
-      ).length;
-      requireSafe(mode !== 'verify' || existing, 'No imported accounts');
+      for (const table of allTables) {
+        await tx.execute(sql`lock table ${table} in share row exclusive mode`);
+        const result = await tx.execute(
+          sql`select exists(select 1 from ${table}) as populated`,
+        );
+        requireSafe(!result.rows[0].populated, 'Target must be empty');
+      }
+      if (mode !== 'final') {
+        await tx.execute(
+          sql`create table public.nascente_migration_preview (destination text primary key)`,
+        );
+        await tx.execute(
+          sql`insert into public.nascente_migration_preview values (${targetName()})`,
+        );
+      }
       for (const table of tables) {
         const name = getTableName(table);
         const records = data[name];
@@ -289,7 +363,7 @@ export async function reconcile(data, mode) {
         );
         // PostgreSQL casts the snapshot directly, keeping numeric scale and microsecond timestamps.
         const expected = sql`select * from jsonb_populate_recordset(null::${table},${JSON.stringify(records)}::jsonb)`;
-        if (!existing && mode !== 'verify' && records.length) {
+        if (records.length) {
           if (table === schema.profiles) {
             // The new_profile trigger creates these rows when users are inserted.
             await tx.execute(
@@ -305,13 +379,10 @@ export async function reconcile(data, mode) {
           'Reconciliation failed for ' + name,
         );
       }
-      if (mode !== 'apply') tx.rollback();
+      if (mode === 'check') tx.rollback();
     });
   } catch (error) {
-    if (mode === 'apply' || !(error instanceof TransactionRollbackError))
+    if (mode !== 'check' || !(error instanceof TransactionRollbackError))
       throw error;
-  } finally {
-    await pool.end();
   }
-  return existing;
 }
