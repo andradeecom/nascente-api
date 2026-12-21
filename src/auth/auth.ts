@@ -6,6 +6,8 @@ import { APIError, createAuthMiddleware } from 'better-auth/api';
 import type { DatabaseService } from '../database/database.service.js';
 import * as schema from '../database/schema.js';
 
+export const clientIpHeader = 'x-nascente-client-ip';
+
 export function createAuth(database: DatabaseService['db']): {
   handler: (req: Request) => Promise<Response>;
   api: {
@@ -85,6 +87,9 @@ export function createAuth(database: DatabaseService['db']): {
       sendResetPassword: authMail('recovery'),
       disableSignUp: process.env.AUTH_ALLOW_SIGN_UP !== 'true',
     },
-    advanced: { database: { generateId: () => crypto.randomUUID() } },
+    advanced: {
+      ipAddress: { ipAddressHeaders: [clientIpHeader] },
+      database: { generateId: () => crypto.randomUUID() },
+    },
   });
 }
