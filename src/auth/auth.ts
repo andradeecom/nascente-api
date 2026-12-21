@@ -2,6 +2,7 @@ import { drizzleAdapter } from '@better-auth/drizzle-adapter';
 import { expo } from '@better-auth/expo';
 import { authMail } from '../email/mail.js';
 import { betterAuth } from 'better-auth';
+import { APIError, createAuthMiddleware } from 'better-auth/api';
 import type { DatabaseService } from '../database/database.service.js';
 import * as schema from '../database/schema.js';
 
@@ -27,27 +28,39 @@ export function createAuth(database: DatabaseService['db']): {
   }
   const verifyEmail =
     process.env.NODE_ENV === 'production' || !!process.env.RESEND_API_KEY;
+  // The mobile clients submit native ID tokens. Better Auth verifies the
+  // issuer, audience and signature using each provider's public keys.
+  const googleIds = process.env.GOOGLE_CLIENT_ID?.split(',')
+    .map((id) => id.trim())
+    .filter(Boolean);
+  const appleBundle = process.env.APPLE_BUNDLE_ID?.trim();
   return betterAuth({
     baseURL: BETTER_AUTH_URL,
     basePath: '/v1/auth',
     plugins: [expo()],
+    hooks: {
+      before: createAuthMiddleware(async (ctx) => {
+        if (ctx.path === '/sign-in/social' && !ctx.body?.idToken?.token) {
+          throw new APIError('BAD_REQUEST', {
+            message: 'Native ID token required',
+          });
+        }
+      }),
+    },
     trustedOrigins: ['nascenteapp://', 'https://appleid.apple.com'],
     socialProviders: {
-      ...(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET
+      ...(googleIds?.length
         ? {
             google: {
-              clientId: process.env.GOOGLE_CLIENT_ID.split(','),
-              clientSecret: process.env.GOOGLE_CLIENT_SECRET,
+              clientId: googleIds,
               disableSignUp: process.env.AUTH_ALLOW_SIGN_UP !== 'true',
             },
           }
         : {}),
-      ...(process.env.APPLE_CLIENT_ID && process.env.APPLE_CLIENT_SECRET
+      ...(appleBundle
         ? {
             apple: {
-              clientId: process.env.APPLE_CLIENT_ID,
-              clientSecret: process.env.APPLE_CLIENT_SECRET,
-              appBundleIdentifier: process.env.APPLE_BUNDLE_ID,
+              clientId: appleBundle,
               disableSignUp: process.env.AUTH_ALLOW_SIGN_UP !== 'true',
             },
           }

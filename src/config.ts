@@ -26,8 +26,6 @@ export function validateEnvironment(env: NodeJS.ProcessEnv) {
     );
   const groups = [
     ['REVENUECAT_API_KEY', 'REVENUECAT_WEBHOOK_SECRET'],
-    ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET'],
-    ['APPLE_CLIENT_ID', 'APPLE_CLIENT_SECRET'],
     ['R2_ENDPOINT', 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY', 'R2_BUCKET'],
     ['RESEND_API_KEY', 'AUTH_EMAIL_FROM'],
   ];
