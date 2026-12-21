@@ -1,5 +1,29 @@
+import { BlockList } from 'node:net';
 import { z } from 'zod';
 const flag = z.enum(['true', 'false']).optional();
+const proxyAddress = z.union([z.ipv4(), z.ipv6(), z.cidrv4(), z.cidrv6()]);
+
+function validProxy(value: string) {
+  if (!proxyAddress.safeParse(value).success) return false;
+  const [ip, prefix] = value.split('/');
+  if (prefix === undefined) return true;
+  if (Number(prefix) === 0) return false;
+  // A single IPv6 subnet can also cover every IPv4-mapped socket address.
+  if (!ip.includes(':') || Number(prefix) > 96) return true;
+  const subnet = new BlockList();
+  subnet.addSubnet(ip, Number(prefix), 'ipv6');
+  return !subnet.check('::ffff:0:0', 'ipv6');
+}
+
+export function trustedProxyIps(env: NodeJS.ProcessEnv) {
+  if (env.TRUSTED_PROXY_IPS === undefined) return;
+  if (Number(env.TRUST_PROXY_HOPS ?? 0) !== 0)
+    throw new Error('Choose TRUSTED_PROXY_IPS or TRUST_PROXY_HOPS');
+  const addresses = env.TRUSTED_PROXY_IPS.split(',').map((ip) => ip.trim());
+  if (!addresses.every(validProxy))
+    throw new Error('Invalid TRUSTED_PROXY_IPS');
+  return addresses;
+}
 const environment = z.object({
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
   BETTER_AUTH_URL: z.url({ protocol: /^https?$/ }),
@@ -24,6 +48,7 @@ export function validateEnvironment(env: NodeJS.ProcessEnv) {
       'Invalid configuration for ' +
         result.error.issues.map((i) => i.path.join('.')).join(', '),
     );
+  trustedProxyIps(env);
   const groups = [
     ['REVENUECAT_API_KEY', 'REVENUECAT_WEBHOOK_SECRET'],
     ['R2_ENDPOINT', 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY', 'R2_BUCKET'],
