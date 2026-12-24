@@ -24,6 +24,15 @@ export function trustedProxyIps(env: NodeJS.ProcessEnv) {
     throw new Error('Invalid TRUSTED_PROXY_IPS');
   return addresses;
 }
+export function sandboxUserIds(env: NodeJS.ProcessEnv) {
+  const raw = env.REVENUECAT_SANDBOX_USER_IDS?.trim();
+  if (!raw) return [];
+  const ids = raw.split(',').map((id) => id.trim());
+  if (!ids.every((id) => z.uuid().safeParse(id).success))
+    throw new Error('Invalid REVENUECAT_SANDBOX_USER_IDS');
+  return ids;
+}
+
 const environment = z.object({
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
   BETTER_AUTH_URL: z.url({ protocol: /^https?$/ }),
@@ -49,6 +58,7 @@ export function validateEnvironment(env: NodeJS.ProcessEnv) {
         result.error.issues.map((i) => i.path.join('.')).join(', '),
     );
   trustedProxyIps(env);
+  sandboxUserIds(env);
   const groups = [
     ['REVENUECAT_API_KEY', 'REVENUECAT_WEBHOOK_SECRET'],
     ['R2_ENDPOINT', 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY', 'R2_BUCKET'],

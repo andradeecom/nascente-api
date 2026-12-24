@@ -6,6 +6,7 @@ import {
   DatabaseService,
   type Transaction,
 } from '../database/database.service.js';
+import { sandboxUserIds } from '../config.js';
 import { profiles, events, pendingBilling } from '../database/schema.js';
 
 export const event = z.object({
@@ -70,9 +71,20 @@ export class BillingService {
   }
 
   async accept(e: z.infer<typeof event>) {
-    if (process.env.NODE_ENV === 'production' && e.environment === 'SANDBOX')
-      return { ignored: true };
     const transfer = e.type === 'TRANSFER';
+    const production = process.env.NODE_ENV === 'production';
+    const sandbox = production && e.environment === 'SANDBOX';
+    if (production && e.environment !== 'PRODUCTION') {
+      // Sandbox QA must never fan out to aliases or query a mixed-environment subscriber.
+      if (
+        !sandbox ||
+        transfer ||
+        !e.entitlement_ids?.includes('pro') ||
+        !e.app_user_id ||
+        !sandboxUserIds(process.env).includes(e.app_user_id)
+      )
+        return { ignored: true };
+    }
     const granted = grants.includes(e.type);
     if (
       !transfer &&
@@ -110,6 +122,16 @@ export class BillingService {
       })),
     );
     return db.transaction(async (tx) => {
+      if (sandbox) {
+        // Lock before the receipt so concurrent retries never upgrade shared locks.
+        // Missing testers must never receive a pending grant.
+        const [tester] = await tx
+          .select({ id: profiles.id })
+          .from(profiles)
+          .where(eq(profiles.id, ids[0]))
+          .for('update');
+        if (!tester) return { ignored: true };
+      }
       const [receipt] = await tx
         .insert(events)
         .values({ id: e.id })
