@@ -29,6 +29,10 @@ const grants = [
   'NON_RENEWING_PURCHASE',
 ];
 
+function ignored(reason: string) {
+  return { result: 'ignored', reason } as const;
+}
+
 @Injectable()
 export class BillingService {
   constructor(private database: DatabaseService) {}
@@ -76,22 +80,25 @@ export class BillingService {
     const sandbox = production && e.environment === 'SANDBOX';
     if (production && e.environment !== 'PRODUCTION') {
       // Sandbox QA must never fan out to aliases or query a mixed-environment subscriber.
-      if (
-        !sandbox ||
-        transfer ||
-        !e.entitlement_ids?.includes('pro') ||
-        !e.app_user_id ||
-        !sandboxUserIds(process.env).includes(e.app_user_id)
-      )
-        return { ignored: true };
+      if (!sandbox) return ignored('UNKNOWN_ENVIRONMENT');
+      if (transfer) return ignored('SANDBOX_TRANSFER');
+      if (!e.entitlement_ids?.includes('pro'))
+        return ignored('SANDBOX_PRO_REQUIRED');
+      if (!e.app_user_id) return ignored('MISSING_USER_ID');
+      const testers = sandboxUserIds(process.env);
+      if (!testers.length) return ignored('SANDBOX_ALLOWLIST_EMPTY');
+      if (!testers.includes(e.app_user_id))
+        return ignored('SANDBOX_USER_NOT_ALLOWLISTED');
     }
     const granted = grants.includes(e.type);
+    if (!transfer && !granted && e.type !== 'EXPIRATION')
+      return ignored('NO_TIER_CHANGE');
     if (
       !transfer &&
-      ((!granted && e.type !== 'EXPIRATION') ||
-        (e.entitlement_ids?.length && !e.entitlement_ids.includes('pro')))
+      e.entitlement_ids?.length &&
+      !e.entitlement_ids.includes('pro')
     )
-      return { ignored: true };
+      return ignored('OTHER_ENTITLEMENT');
     const accounts = transfer
       ? [...(e.transferred_from ?? []), ...(e.transferred_to ?? [])]
       : [e.app_user_id];
@@ -103,13 +110,13 @@ export class BillingService {
       ),
     ).sort();
 
-    if (!ids.length) return { ignored: true };
+    if (!ids.length) return ignored('INVALID_USER_ID');
     const db = this.database.db;
     const [processed] = await db
       .select()
       .from(events)
       .where(eq(events.id, e.id));
-    if (processed) return { duplicate: true };
+    if (processed) return { result: 'duplicate' } as const;
     const changes = await Promise.all(
       ids.map(async (userId) => ({
         userId,
@@ -130,27 +137,35 @@ export class BillingService {
           .from(profiles)
           .where(eq(profiles.id, ids[0]))
           .for('update');
-        if (!tester) return { ignored: true };
+        if (!tester) return ignored('SANDBOX_PROFILE_MISSING');
       }
       const [receipt] = await tx
         .insert(events)
         .values({ id: e.id })
         .onConflictDoNothing()
         .returning();
-      if (!receipt) return { duplicate: true };
+      if (!receipt) return { result: 'duplicate' } as const;
+      const results = new Set<'applied' | 'stale' | 'pending'>();
       for (const change of changes) {
-        if (!(await this.apply(tx, change))) {
-          await tx
+        const status = await this.apply(tx, change);
+        if (status === 'missing') {
+          const [queued] = await tx
             .insert(pendingBilling)
             .values(change)
             .onConflictDoUpdate({
               target: pendingBilling.userId,
               set: change,
               setWhere: lt(pendingBilling.eventAt, change.eventAt),
-            });
+            })
+            .returning({ userId: pendingBilling.userId });
+          results.add(queued ? 'pending' : 'stale');
+        } else {
+          results.add(status);
         }
       }
-      return { ok: true };
+      return {
+        result: results.size === 1 ? [...results][0] : 'mixed',
+      } as const;
     });
   }
 
@@ -164,7 +179,7 @@ export class BillingService {
       .from(profiles)
       .where(eq(profiles.id, userId))
       .for('update');
-    if (!profile) return false;
+    if (!profile) return 'missing' as const;
     if (profile.billingEvent === null || profile.billingEvent < eventAt) {
       await tx
         .update(profiles)
@@ -175,8 +190,9 @@ export class BillingService {
           updatedAt: new Date(),
         })
         .where(eq(profiles.id, userId));
+      return 'applied' as const;
     }
-    return true;
+    return 'stale' as const;
   }
 
   @Cron('*/10 * * * *')
@@ -190,7 +206,7 @@ export class BillingService {
       .limit(100);
     for (const { change } of pending)
       await db.transaction(async (tx) => {
-        if (await this.apply(tx, change))
+        if ((await this.apply(tx, change)) !== 'missing')
           await tx
             .delete(pendingBilling)
             .where(
