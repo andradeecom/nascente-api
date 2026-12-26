@@ -130,6 +130,7 @@ function prepare(input: unknown) {
     locale: u.locale,
     avatar: null,
     billing_event: null,
+    transferred_out: false,
   }));
   const accounts = data.identities.map(
     ({ provider, subject, user_id, ...rest }) => ({
