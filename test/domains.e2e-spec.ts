@@ -7,6 +7,7 @@ function deferred<T>() {
 }
 import { eq, like } from 'drizzle-orm';
 import {
+  optouts,
   bookmarks,
   usage as usageTable,
   planUsage,
@@ -331,12 +332,36 @@ describe('application contracts', () => {
   it('validates research opt-outs and leaves email scheduling off by default', async () => {
     const { id } = await signup();
     const url = '/v1/research/unsubscribe?u=' + id + '&s=';
+    const signed =
+      url + createHmac('sha256', secret).update(id).digest('base64url');
+    const rows = () =>
+      db.db.select().from(optouts).where(eq(optouts.userId, id));
+    await http()
+      .get(signed)
+      .set('Accept-Language', 'es-ES')
+      .expect(302)
+      .expect(
+        'Location',
+        'https://nascente.app/es/unsubscribe?' + signed.split('?')[1],
+      );
     await http()
       .post(url + 'x')
+      .set('Origin', 'https://www.nascente.app')
+      .expect('Access-Control-Allow-Origin', 'https://www.nascente.app')
       .expect(400);
+    const foreign = await http()
+      .post(signed)
+      .set('Origin', 'https://other.example')
+      .expect(403);
+    expect(foreign.headers['access-control-allow-origin']).toBeUndefined();
+    expect(await rows()).toHaveLength(0);
     await http()
-      .post(url + createHmac('sha256', secret).update(id).digest('base64url'))
-      .expect(200);
+      .post(signed)
+      .set('Origin', 'https://nascente.app')
+      .expect('Access-Control-Allow-Origin', 'https://nascente.app')
+      .expect(200, { unsubscribed: true });
+    await http().post(signed).expect(200, { unsubscribed: true });
+    expect(await rows()).toHaveLength(1);
     await app.get(Jobs).research();
   });
 
