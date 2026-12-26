@@ -192,6 +192,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/me/subscription/reconcile': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['AccountsController_reconcileSubscription'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/me/avatar': {
     parameters: {
       query?: never;
@@ -791,6 +807,30 @@ export interface operations {
     };
   };
   AccountsController_subscription: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @enum {string} */
+            tier: 'free' | 'pro';
+            /** Format: date-time */
+            pro_since: string | null;
+          };
+        };
+      };
+    };
+  };
+  AccountsController_reconcileSubscription: {
     parameters: {
       query?: never;
       header?: never;
