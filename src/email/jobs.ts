@@ -1,5 +1,10 @@
 import {
   Controller,
+  ForbiddenException,
+  Header,
+  Headers,
+  Redirect,
+  Res,
   Get,
   Post,
   Query,
@@ -8,6 +13,7 @@ import {
   ServiceUnavailableException,
   HttpCode,
 } from '@nestjs/common';
+import type { Response } from 'express';
 import { Cron } from '@nestjs/schedule';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
@@ -216,13 +222,50 @@ export class Jobs {
 @Controller('v1/research')
 export class ResearchController {
   constructor(private jobs: Jobs) {}
+  // Mail scanners can follow the link. Only a POST records consent changes.
   @Get('unsubscribe')
-  get(@Query('u') id: string, @Query('s') signature: string) {
-    return this.unsubscribe(id, signature);
+  @Header('Cache-Control', 'no-store')
+  @Header('Referrer-Policy', 'no-referrer')
+  @Redirect()
+  get(
+    @Query('u') id: string,
+    @Query('s') signature: string,
+    @Headers('accept-language') locale?: string,
+  ) {
+    this.verify(id, signature);
+    const query = new URLSearchParams({ u: id, s: signature });
+    return {
+      url:
+        'https://nascente.app/' +
+        language(locale) +
+        '/unsubscribe?' +
+        query.toString(),
+    };
   }
+
   @Post('unsubscribe')
   @HttpCode(200)
-  async unsubscribe(@Query('u') id: string, @Query('s') signature: string) {
+  async unsubscribe(
+    @Query('u') id: string,
+    @Query('s') signature: string,
+    @Headers('origin') origin: string | undefined,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    response.vary('Origin');
+    // One-click mail clients can POST without a browser Origin.
+    if (origin !== undefined) {
+      if (
+        origin !== 'https://nascente.app' &&
+        origin !== 'https://www.nascente.app'
+      )
+        throw new ForbiddenException();
+      response.setHeader('Access-Control-Allow-Origin', origin);
+    }
+    this.verify(id, signature);
+    return this.jobs.optOut(id);
+  }
+
+  private verify(id: string, signature: string) {
     if (
       !z.uuid().safeParse(id).success ||
       typeof signature !== 'string' ||
@@ -230,6 +273,5 @@ export class ResearchController {
       !timingSafeEqual(Buffer.from(signature), Buffer.from(sign(id)))
     )
       throw new BadRequestException();
-    return this.jobs.optOut(id);
   }
 }
