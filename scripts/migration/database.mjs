@@ -216,6 +216,7 @@ export async function readSource() {
           ? person.locale
           : 'pt';
         p.billing_event = null;
+        p.transferred_out = false;
         p.avatar = null;
         if (person.avatar) avatars.push({ owner: p.id, url: person.avatar });
       }

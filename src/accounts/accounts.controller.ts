@@ -3,6 +3,7 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
   Patch,
   Post,
   Delete,
@@ -15,6 +16,7 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBody, ApiConsumes } from '@nestjs/swagger';
 import { z } from 'zod';
+import { BillingService } from '../subscriptions/billing.service.js';
 import { AccountsService } from './accounts.service.js';
 import { SessionGuard, Me, type Principal } from '../auth/session.js';
 
@@ -27,7 +29,10 @@ const patch = z.strictObject({
 @Controller('v1/me')
 @UseGuards(SessionGuard)
 export class AccountsController {
-  constructor(private accounts: AccountsService) {}
+  constructor(
+    private accounts: AccountsService,
+    private billing: BillingService,
+  ) {}
   @Get()
   @Returns('profile')
   async profile(@Me() user: Principal) {
@@ -43,6 +48,12 @@ export class AccountsController {
   @Returns('subscription')
   subscription(@Me() user: Principal) {
     return { tier: user.tier, pro_since: user.pro_since };
+  }
+  @Post('subscription/reconcile')
+  @HttpCode(200)
+  @Returns('subscription')
+  reconcileSubscription(@Me() user: Principal) {
+    return this.billing.refreshSubscription(user.id);
   }
   @Post('avatar')
   @Returns('avatar', 201)

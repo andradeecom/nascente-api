@@ -99,6 +99,7 @@ export const profiles = pgTable('profiles', {
   proSince: time('pro_since'),
   locale: text().default('pt').notNull(),
   avatar: text(),
+  transferredOut: boolean('transferred_out').default(false).notNull(),
   billingEvent: bigint('billing_event', { mode: 'number' }),
   createdAt: created(),
   updatedAt: updated(),
@@ -281,6 +282,7 @@ export const generations = pgTable('ai_in_flight', {
 });
 // A purchase can arrive before the corresponding account has been imported.
 export const pendingBilling = pgTable('pending_billing', {
+  transferredOut: boolean('transferred_out').default(false).notNull(),
   userId: text('user_id').primaryKey(),
   eventAt: bigint('event_at', { mode: 'number' }).notNull(),
   active: boolean().notNull(),
