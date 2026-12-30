@@ -80,6 +80,15 @@ export const names = z.enum(
   ],
 );
 
+export function requiresPro(key: keyof typeof collections) {
+  return !(
+    key === 'reading-progress' ||
+    key === 'highlights' ||
+    key === 'notes' ||
+    key === 'bookmarks'
+  );
+}
+
 export const envelope = z.strictObject({
   changes: z.array(z.unknown()).max(500).default([]),
   cursor: z.object({ time: timestamp, id: z.uuid() }).optional(),

@@ -118,7 +118,7 @@ describe('application contracts', () => {
       .post('/v1/sync/notes')
       .set('Cookie', cookie)
       .send({})
-      .expect(403);
+      .expect(201);
     await http().post('/v1/webhooks/revenuecat').send({}).expect(401);
     const grant = event(id, 'INITIAL_PURCHASE', Date.now());
     await webhook(grant);

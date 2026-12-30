@@ -9,7 +9,7 @@ import {
   requirePro,
   type Principal,
 } from '../auth/session.js';
-import { collections, names, envelope } from './contracts.js';
+import { collections, names, envelope, requiresPro } from './contracts.js';
 import { SyncService } from './sync.service.js';
 
 @Controller('v1/sync')
@@ -37,7 +37,7 @@ export class SyncController {
   ) {
     const key = parse(names, name);
     const { changes, cursor } = parse(envelope, body);
-    if (key !== 'reading-progress') requirePro(user);
+    if (requiresPro(key)) requirePro(user);
     return this.service.sync(user.id, key, changes, cursor);
   }
 }
