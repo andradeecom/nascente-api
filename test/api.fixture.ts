@@ -3,6 +3,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import request from 'supertest';
 import { AppModule } from '../src/app.module.js';
 import { mountAuth } from '../src/auth/mount-auth.js';
+import { SyncService } from '../src/sync/sync.service.js';
 
 export function apiFixture(options: { closedSignup?: boolean } = {}) {
   let app: NestExpressApplication;
@@ -83,5 +84,11 @@ export function apiFixture(options: { closedSignup?: boolean } = {}) {
           .send({ changes, cursor }),
     };
   }
-  return { http, signup, event, deliver };
+  return {
+    http,
+    signup,
+    event,
+    deliver,
+    syncService: () => app.get(SyncService),
+  };
 }

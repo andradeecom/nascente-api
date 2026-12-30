@@ -1,7 +1,48 @@
 import { apiFixture } from './api.fixture.js';
 describe('Offline synchronization', () => {
-  const { http, signup, event, deliver } = apiFixture();
+  const { http, signup, event, deliver, syncService } = apiFixture();
   const verse = { book_id: 43, chapter: 3, verse: 16, translation: 'WEB' };
+  it.each(['free', 'pro'] as const)(
+    'syncs annotations for %s accounts while isolating other accounts',
+    async (tier) => {
+      const member = await signup(tier);
+      const other = await signup();
+      for (const [collection, item] of [
+        ['highlights', { ...verse, color: 'blue' }],
+        ['notes', { ...verse, body: 'A reflection' }],
+        ['bookmarks', verse],
+      ] as const) {
+        const saved = await member.sync(collection, [item]).expect(201);
+        expect(saved.body.rows).toEqual([expect.objectContaining(item)]);
+        expect((await other.sync(collection).expect(201)).body.rows).toEqual(
+          [],
+        );
+        expect((await member.sync(collection).expect(201)).body.rows).toEqual([
+          expect.objectContaining(item),
+        ]);
+      }
+    },
+  );
+  it('requires authentication and keeps plan sync Pro-only at both boundaries', async () => {
+    const member = await signup();
+    await http().post('/v1/sync/notes').send({ changes: [] }).expect(401);
+    for (const collection of [
+      'plan-enrollments',
+      'plan-completions',
+    ] as const) {
+      await member.sync(collection).expect(403);
+      await expect(
+        syncService().sync(member.id, collection, [], undefined),
+      ).rejects.toMatchObject({ status: 403 });
+    }
+    const result = await syncService().sync(
+      member.id,
+      'bookmarks',
+      [verse],
+      undefined,
+    );
+    expect(result.rows).toEqual([expect.objectContaining(verse)]);
+  });
   it('rejects an entire batch with an impossible chapter before saving valid highlights', async () => {
     const member = await signup('pro');
     const highlight = { ...verse, color: 'blue' };
@@ -38,16 +79,16 @@ describe('Offline synchronization', () => {
       ]);
     },
   );
-  it('preserves private study data through a downgrade while free reading progress keeps syncing', async () => {
+  it('preserves and syncs study data through a downgrade', async () => {
     const member = await signup('pro');
     const other = await signup();
     const note = { ...verse, body: 'My reflection' };
     await member.sync('notes', [note]).expect(201);
     const now = Date.now();
     await deliver(event(member.id, 'EXPIRATION', now)).expect(200);
-    await member
-      .sync('notes', [{ ...note, body: 'Should not persist' }])
-      .expect(403);
+    const updated = { ...note, body: 'Updated after downgrade' };
+    await member.sync('notes', [updated]).expect(201);
+    expect((await other.sync('notes').expect(201)).body.rows).toEqual([]);
     const chapter = { kind: 'chapter', value: '43:3' };
     const day = { kind: 'day', value: '2025-01-01' };
     await member.sync('reading-progress', [chapter]).expect(201);
@@ -61,7 +102,7 @@ describe('Offline synchronization', () => {
     ).toEqual([]);
     await deliver(event(member.id, 'RENEWAL', now + 1)).expect(200);
     expect((await member.sync('notes').expect(201)).body.rows).toEqual([
-      expect.objectContaining(note),
+      expect.objectContaining(updated),
     ]);
   });
   it('merges offline enrollments under one ID and accepts each completed day only once', async () => {

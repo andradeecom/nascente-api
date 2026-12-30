@@ -31,7 +31,7 @@ import {
   profiles,
 } from '../database/schema.js';
 import { parse } from '../common.js';
-import { collections, envelope } from './contracts.js';
+import { collections, envelope, requiresPro } from './contracts.js';
 
 type Cursor = z.infer<typeof envelope>['cursor'];
 type Enrollment = z.infer<(typeof collections)['plan-enrollments']['schema']>;
@@ -116,7 +116,7 @@ export class SyncService {
         .from(profiles)
         .where(eq(profiles.id, userId))
         .for('update');
-      if (!profile || (key !== 'reading-progress' && profile.tier !== 'pro'))
+      if (!profile || (requiresPro(key) && profile.tier !== 'pro'))
         throw new ForbiddenException();
       switch (key) {
         case 'reading-progress': {
