@@ -4,6 +4,15 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { z } from 'zod';
+import { GeminiFailure } from './gemini.adapter.js';
+
+export class AiGenerationFailure extends ServiceUnavailableException {
+  constructor(
+    readonly diagnostic: Record<string, string | number | undefined>,
+  ) {
+    super('AI_GENERATION_FAILED');
+  }
+}
 
 export interface Generation {
   system: string;
@@ -70,8 +79,21 @@ export class Models {
               result.outputTokens * config.outputPerMillion) /
             1000000;
           return { ...result, cost };
-        } catch {
-          throw new ServiceUnavailableException('AI_GENERATION_FAILED');
+        } catch (error) {
+          throw new AiGenerationFailure({
+            provider: config.provider,
+            model: config.model,
+            feature: kind,
+            durationMs: Date.now() - start,
+            reason:
+              error instanceof GeminiFailure ? error.reason : 'adapter_error',
+            providerStatus:
+              error instanceof GeminiFailure ? error.status : undefined,
+            providerCode:
+              error instanceof GeminiFailure ? error.providerCode : undefined,
+            networkCode:
+              error instanceof GeminiFailure ? error.networkCode : undefined,
+          });
         } finally {
           const { POSTHOG_API_KEY, POSTHOG_HOST } = process.env;
           if (POSTHOG_API_KEY)

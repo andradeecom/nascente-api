@@ -41,6 +41,29 @@ export const preview = z.object({
   days: z.array(day).min(1).max(42),
 });
 
+// Keep provider constraints simple; preview and validDays enforce the full contract.
+export const planGenerationSchema = {
+  type: 'object',
+  properties: {
+    title: { type: 'string' },
+    description: { type: 'string' },
+    days: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          day: { type: 'integer' },
+          book_id: { type: 'integer' },
+          chapter_start: { type: 'integer' },
+          chapter_end: { type: 'integer' },
+        },
+        required: ['day', 'book_id', 'chapter_start', 'chapter_end'],
+      },
+    },
+  },
+  required: ['title', 'description', 'days'],
+};
+
 export const save = preview.extend({
   locale,
   days: z

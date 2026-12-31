@@ -1,6 +1,7 @@
 import { Catch, HttpException } from '@nestjs/common';
 import type { ArgumentsHost, ExceptionFilter } from '@nestjs/common';
 import type { Response } from 'express';
+import { AiGenerationFailure } from './ai/models.js';
 
 @Catch()
 export class ApiErrors implements ExceptionFilter {
@@ -8,6 +9,16 @@ export class ApiErrors implements ExceptionFilter {
     const response = host.switchToHttp().getResponse<Response>();
     const requestId = response.getHeader('X-Request-Id');
     if (error instanceof HttpException) {
+      if (error instanceof AiGenerationFailure)
+        console.error(
+          JSON.stringify({
+            event: 'ai_generation_failed',
+            requestId,
+            ...error.diagnostic,
+          }),
+        );
+      else if (error.message === 'INVALID_AI_PLAN')
+        console.error(JSON.stringify({ event: 'ai_plan_invalid', requestId }));
       const payload = error.getResponse();
       response.status(error.getStatus()).json({
         statusCode: error.getStatus(),
