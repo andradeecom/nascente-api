@@ -2,6 +2,7 @@ import { Models } from './models.js';
 import { GeminiAdapter } from './gemini.adapter.js';
 import { currentCycleStart, cycleResetAt } from './prompts.js';
 import { validDays } from './contracts.js';
+import { ApiErrors } from '../errors.js';
 const request = {
   system: 'Study',
   messages: [{ role: 'user' as const, text: 'passage' }],
@@ -78,6 +79,54 @@ it('extracts the last model output and usage without retaining prompts', async (
     store: false,
     input: 'passage',
   });
+});
+it('logs a correlated provider failure without logging request or response content', async () => {
+  vi.stubEnv('GOOGLE_GEMINI_API_KEY', 'fixture-secret');
+  vi.stubEnv('POSTHOG_API_KEY', '');
+  vi.stubGlobal(
+    'fetch',
+    vi.fn().mockResolvedValue(
+      Response.json(
+        {
+          error: {
+            code: 'invalid_request',
+            message: 'private provider detail',
+          },
+        },
+        { status: 400 },
+      ),
+    ),
+  );
+  const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  try {
+    const models = new Models([new GeminiAdapter()]);
+    const error = await models
+      .select('plan')
+      .generate(request, 'user', 'plan_generate', 'pt')
+      .catch((error: unknown) => error);
+    expect(error).toMatchObject({ message: 'AI_GENERATION_FAILED' });
+    const response = {
+      getHeader: () => 'request-123',
+      status: vi.fn().mockReturnThis(),
+      json: vi.fn(),
+    };
+    new ApiErrors().catch(error, {
+      switchToHttp: () => ({ getResponse: () => response }),
+    } as never);
+    const entry = JSON.parse(String(log.mock.calls[0][0]));
+    expect(entry).toMatchObject({
+      event: 'ai_generation_failed',
+      requestId: 'request-123',
+      reason: 'provider_http',
+      providerStatus: 400,
+      providerCode: 'invalid_request',
+    });
+    expect(JSON.stringify(entry)).not.toMatch(
+      /fixture-secret|private provider detail|passage/,
+    );
+  } finally {
+    log.mockRestore();
+  }
 });
 it('uses anchored thirty-day cycles and rejects impossible readings', () => {
   vi.useFakeTimers().setSystemTime(new Date('2026-03-05T00:00:00Z'));

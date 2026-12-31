@@ -6,7 +6,13 @@ import { Models } from './models.js';
 import { MeterService } from './meter.service.js';
 import { DatabaseService } from '../database/database.service.js';
 import { cache } from '../database/schema.js';
-import { preview, plan, study, validDays } from './contracts.js';
+import {
+  preview,
+  plan,
+  study,
+  validDays,
+  planGenerationSchema,
+} from './contracts.js';
 import { studyPrompt, planPrompt, maxOutputTokens } from './prompts.js';
 import type { Principal } from '../auth/session.js';
 
@@ -87,7 +93,7 @@ export class AiService {
           messages: [{ role: 'user', text: topic }],
           temperature: 0.8,
           maxTokens: 2400,
-          jsonSchema: z.toJSONSchema(preview),
+          jsonSchema: planGenerationSchema,
         },
         user.id,
         'plan_generate',
