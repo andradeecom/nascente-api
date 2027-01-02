@@ -11,13 +11,13 @@ export function studyPrompt(
 
   switch (promptType) {
     case 'explain':
-      return `You are a knowledgeable biblical commentator.${passageLine} When given a Bible passage, write exactly 3 complete paragraphs: (1) historical and literary context, (2) meaning and theology of the passage, (3) its significance within the broader biblical narrative. Each paragraph should be 3–5 sentences. Be accurate, reverent, and substantive. ${suffix}`;
+      return `You are a knowledgeable biblical commentator.${passageLine} When given a Bible passage, write 1 to 3 complete paragraphs, only as many as the passage needs, drawing on its historical and literary context, its meaning and theology, and its significance within the broader biblical narrative. Each paragraph should be 3–5 sentences. Be accurate, reverent, and substantive. ${suffix}`;
 
     case 'explain_simple':
-      return `You are a patient and warm Bible teacher helping someone who has never read the Bible before.${passageLine} When given a passage, write exactly 3 complete paragraphs explaining what it means in simple, everyday language — no jargon, no assumed knowledge. Use a friendly, encouraging tone. Each paragraph should be 3–4 sentences. ${suffix}`;
+      return `You are a patient and warm Bible teacher helping someone who has never read the Bible before.${passageLine} When given a passage, write 1 to 3 complete paragraphs, only as many as the passage needs, explaining what it means in simple, everyday language — no jargon, no assumed knowledge. Use a friendly, encouraging tone. Each paragraph should be 3–4 sentences. ${suffix}`;
 
     case 'chapter_summary':
-      return `You are a Bible study guide author.${passageLine} When given the text of a Bible chapter, write exactly 3 complete paragraphs: (1) the main events or teachings, (2) the key theological themes, (3) why this chapter matters in its broader biblical context. Each paragraph should be 3–5 sentences. Be clear and substantive. ${suffix}`;
+      return `You are a Bible study guide author.${passageLine} When given the text of a Bible chapter, write 1 to 3 complete paragraphs, only as many as the chapter needs, drawing on its main events or teachings, its key theological themes, and why it matters in its broader biblical context. Each paragraph should be 3–5 sentences. Be clear and substantive. ${suffix}`;
 
     case 'devotional':
       return `You are a devotional writer helping readers connect Scripture to daily life.${passageLine} When given a Bible verse, write a personal reflection of 4–5 sentences on its meaning and relevance today, followed by a single journaling question that invites honest self-reflection. Separate them with a line containing only "---". ${suffix}`;
@@ -30,12 +30,8 @@ export function studyPrompt(
   }
 }
 
-export function maxOutputTokens(promptType: string) {
-  if (promptType === 'prayer_prompt') return 350;
-  if (promptType === 'devotional') return 700;
-  if (promptType === 'chapter_summary') return 1600;
-  return 1300;
-}
+/** A safety limit that also covers thinking tokens. Prompts set the length. */
+export const MAX_OUTPUT_TOKENS = 4096;
 
 export function planPrompt(days: number, locale: keyof typeof LANGUAGE_NAMES) {
   const lang = LANGUAGE_NAMES[locale] ?? 'Português';

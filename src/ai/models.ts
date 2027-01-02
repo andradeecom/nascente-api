@@ -89,9 +89,12 @@ export class Models {
         locale: string,
       ) => {
         const start = Date.now();
-        let result: Completion | undefined;
+        let used: Usage | undefined;
+        let failed = true;
         try {
-          result = await adapter.generate(config.model, input);
+          const result = await adapter.generate(config.model, input);
+          used = result;
+          failed = false;
           const cost =
             (result.inputTokens * config.inputPerMillion +
               (result.outputTokens + (result.thoughtTokens ?? 0)) *
@@ -99,6 +102,7 @@ export class Models {
             1000000;
           return { ...result, cost };
         } catch (error) {
+          if (error instanceof GeminiFailure) used = error.usage;
           throw new AiGenerationFailure({
             provider: config.provider,
             model: config.model,
@@ -121,7 +125,8 @@ export class Models {
             kind,
             locale,
             startedAt: start,
-            result,
+            usage: used,
+            failed,
           });
         }
       },

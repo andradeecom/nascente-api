@@ -13,10 +13,10 @@ import {
 } from './ai.schemas.js';
 import { MeterService } from './meter.service.js';
 import { Models } from './models.js';
-import { maxOutputTokens, planPrompt, studyPrompt } from './prompts.js';
+import { MAX_OUTPUT_TOKENS, planPrompt, studyPrompt } from './prompts.js';
 
 /** Bump to invalidate every cached study answer. */
-const PROMPT_VERSION = 7;
+const PROMPT_VERSION = 8;
 
 @Injectable()
 export class AiService {
@@ -49,7 +49,7 @@ export class AiService {
             system: studyPrompt(promptType, locale, reference),
             messages: [{ role: 'user', text: passageText }],
             temperature: 0.7,
-            maxTokens: maxOutputTokens(promptType),
+            maxTokens: MAX_OUTPUT_TOKENS,
           },
           user.id,
           promptType,
@@ -90,7 +90,7 @@ export class AiService {
           system: planPrompt(days, locale),
           messages: [{ role: 'user', text: topic }],
           temperature: 0.8,
-          maxTokens: 2400,
+          maxTokens: MAX_OUTPUT_TOKENS,
           jsonSchema: planGenerationSchema,
         },
         user.id,

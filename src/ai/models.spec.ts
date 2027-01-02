@@ -111,6 +111,31 @@ it.each([
     expect(result.cost).toBeCloseTo(cost, 12);
   },
 );
+it.each(['incomplete', 'failed', 'requires_continuation'])(
+  'rejects a %s answer but still reports what it used',
+  async (status) => {
+    vi.stubEnv('GOOGLE_GEMINI_API_KEY', 'fixture');
+    vi.stubEnv('POSTHOG_API_KEY', 'fixture');
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(interaction(status, { total_thought_tokens: 49 }))
+      .mockResolvedValue(new Response());
+    vi.stubGlobal('fetch', fetch);
+    await expect(
+      new Models([new GeminiAdapter()])
+        .select('study')
+        .generate(request, 'user', 'explain', 'pt'),
+    ).rejects.toMatchObject({
+      diagnostic: { reason: 'incomplete', providerCode: status },
+    });
+    expect(JSON.parse(fetch.mock.calls[1][1].body).properties).toMatchObject({
+      $ai_input_tokens: 7,
+      $ai_output_tokens: 23,
+      $ai_reasoning_tokens: 49,
+      $ai_is_error: true,
+    });
+  },
+);
 it('warns when an override prices the default model below its current rates', () => {
   vi.stubEnv(
     'AI_STUDY_MODEL',
