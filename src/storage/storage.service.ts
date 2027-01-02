@@ -16,7 +16,7 @@ import sharp from 'sharp';
 import { DatabaseService } from '../database/database.service.js';
 
 @Injectable()
-export class Storage {
+export class StorageService {
   constructor(private database: DatabaseService) {}
   private client?: S3Client;
 

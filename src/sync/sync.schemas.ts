@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { CHAPTER_COUNTS } from '../ai/prompts.js';
+import { CHAPTER_COUNTS } from '../common/bible.js';
 
 const timestamp = z.iso.datetime({ offset: true });
 
@@ -73,23 +73,30 @@ export const collections = {
   },
 };
 
+export type CollectionName = keyof typeof collections;
+
+export type Item<Name extends CollectionName> = z.infer<
+  (typeof collections)[Name]['schema']
+>;
+
 export const names = z.enum(
-  Object.keys(collections) as [
-    keyof typeof collections,
-    ...(keyof typeof collections)[],
-  ],
+  Object.keys(collections) as [CollectionName, ...CollectionName[]],
 );
 
-export function requiresPro(key: keyof typeof collections) {
-  return !(
-    key === 'reading-progress' ||
-    key === 'highlights' ||
-    key === 'notes' ||
-    key === 'bookmarks'
-  );
+export function requiresPro(key: CollectionName) {
+  return key === 'plan-enrollments' || key === 'plan-completions';
 }
 
 export const envelope = z.strictObject({
   changes: z.array(z.unknown()).max(500).default([]),
   cursor: z.object({ time: timestamp, id: z.uuid() }).optional(),
+});
+
+export type Cursor = z.infer<typeof envelope>['cursor'];
+
+export const syncResult = z.object({
+  rows: z.array(z.record(z.string(), z.unknown())),
+  saved: z.array(z.record(z.string(), z.unknown())).optional(),
+  hasMore: z.boolean().optional(),
+  cursor: z.object({ time: z.iso.datetime(), id: z.uuid() }).nullish(),
 });

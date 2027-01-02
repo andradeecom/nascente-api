@@ -16,17 +16,18 @@ import {
   user,
   profiles,
 } from '../src/database/schema.js';
-import { BillingService } from '../src/subscriptions/billing.service.js';
+import { BillingService } from '../src/billing/billing.service.js';
 import { Test } from '@nestjs/testing';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import request from 'supertest';
 import { AppModule } from '../src/app.module.js';
-import { mountAuth } from '../src/auth/mount-auth.js';
+import { configureApp } from '../src/configure-app.js';
 import { DatabaseService } from '../src/database/database.service.js';
 import { GeminiAdapter } from '../src/ai/gemini.adapter.js';
 import { S3Client } from '@aws-sdk/client-s3';
 import sharp from 'sharp';
-import { Jobs } from '../src/email/jobs.js';
+import { MaintenanceService } from '../src/maintenance/maintenance.service.js';
+import { ResearchService } from '../src/research/research.service.js';
 import { createHmac } from 'node:crypto';
 
 describe('application contracts', () => {
@@ -90,7 +91,7 @@ describe('application contracts', () => {
     app = module.createNestApplication<NestExpressApplication>({
       bodyParser: false,
     });
-    mountAuth(app);
+    configureApp(app);
     await app.init();
     db = app.get(DatabaseService);
   });
@@ -362,7 +363,7 @@ describe('application contracts', () => {
       .expect(200, { unsubscribed: true });
     await http().post(signed).expect(200, { unsubscribed: true });
     expect(await rows()).toHaveLength(1);
-    await app.get(Jobs).research();
+    await app.get(ResearchService).sendEmails();
   });
 
   it('accounts for valid plan previews and enforces the billing-cycle limit', async () => {
@@ -427,7 +428,7 @@ describe('application contracts', () => {
     expect(last.body.rows).toHaveLength(1);
     vi.stubEnv('JOBS_ENABLED', 'true');
     try {
-      await app.get(Jobs).purge();
+      await app.get(MaintenanceService).purge();
     } finally {
       vi.unstubAllEnvs();
     }
@@ -452,13 +453,13 @@ describe('application contracts', () => {
       .expect(503);
     vi.stubEnv('JOBS_ENABLED', 'true');
     try {
-      await app.get(Jobs).cleanup();
+      await app.get(MaintenanceService).flushStorage();
       expect(send).toHaveBeenCalledTimes(1);
       await db.db
         .update(cleanup)
         .set({ createdAt: new Date(0) })
         .where(like(cleanup.key, 'avatars/' + id + '/%'));
-      await app.get(Jobs).cleanup();
+      await app.get(MaintenanceService).flushStorage();
       expect(send).toHaveBeenCalledTimes(2);
     } finally {
       vi.unstubAllEnvs();
@@ -544,9 +545,9 @@ describe('application contracts', () => {
       .update(profiles)
       .set({ tier: 'pro', proSince: new Date(old) })
       .where(eq(profiles.id, ids[1]));
-    const jobs = app.get(Jobs);
+    const research = app.get(ResearchService);
     const send = vi.fn(async () => {
-      await jobs.optOut(ids[1]);
+      await research.optOut(ids[1]);
       return Response.json({ id: 'local' });
     });
     vi.stubGlobal('fetch', send);
@@ -555,11 +556,11 @@ describe('application contracts', () => {
     vi.stubEnv('AUTH_EMAIL_FROM', 'noreply@example.test');
     vi.stubEnv('RESEND_API_KEY', 'fixture');
     try {
-      await jobs.research();
+      await research.sendEmails();
       expect(send).toHaveBeenCalledTimes(1);
-      await jobs.research();
+      await research.sendEmails();
       expect(send).toHaveBeenCalledTimes(2);
-      await jobs.research();
+      await research.sendEmails();
       expect(send).toHaveBeenCalledTimes(2);
     } finally {
       vi.unstubAllEnvs();

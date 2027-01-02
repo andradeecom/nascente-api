@@ -1,22 +1,15 @@
-import { profiles } from '../database/schema.js';
-import { DatabaseService } from '../database/database.service.js';
-import { ServiceUnavailableException } from '@nestjs/common';
 import { Controller, Get } from '@nestjs/common';
+import { HealthService } from './health.service.js';
 
 @Controller('health')
 export class HealthController {
-  constructor(private database: DatabaseService) {}
-  @Get('ready') async ready() {
-    try {
-      await this.database.db
-        .select({ id: profiles.id })
-        .from(profiles)
-        .limit(1);
-      return { status: 'ready' };
-    } catch {
-      throw new ServiceUnavailableException();
-    }
+  constructor(private health: HealthService) {}
+
+  @Get('ready')
+  ready() {
+    return this.health.readiness();
   }
+
   @Get()
   getHealth() {
     return { status: 'ok' };

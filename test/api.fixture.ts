@@ -2,7 +2,7 @@ import { Test } from '@nestjs/testing';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import request from 'supertest';
 import { AppModule } from '../src/app.module.js';
-import { mountAuth } from '../src/auth/mount-auth.js';
+import { configureApp } from '../src/configure-app.js';
 import { SyncService } from '../src/sync/sync.service.js';
 
 export function apiFixture(options: { closedSignup?: boolean } = {}) {
@@ -28,7 +28,7 @@ export function apiFixture(options: { closedSignup?: boolean } = {}) {
     app = module.createNestApplication<NestExpressApplication>({
       bodyParser: false,
     });
-    mountAuth(app);
+    configureApp(app);
     await app.init();
   });
   afterEach(() => {

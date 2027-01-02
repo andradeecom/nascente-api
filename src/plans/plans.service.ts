@@ -1,8 +1,12 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { and, eq, isNull, or } from 'drizzle-orm';
 import { plans, days } from '../database/schema.js';
 import { DatabaseService } from '../database/database.service.js';
-import type { save } from '../ai/contracts.js';
+import { validDays, type save } from './plans.schemas.js';
 import type { z } from 'zod';
 
 const catalog = {
@@ -61,7 +65,9 @@ export class PlansService {
     return { ...plan, days: readings };
   }
 
-  save(ownerId: string, input: z.infer<typeof save>) {
+  async save(ownerId: string, input: z.infer<typeof save>) {
+    if (!validDays(input.days))
+      throw new BadRequestException('Invalid readings');
     return this.database.db.transaction(async (tx) => {
       const [plan] = await tx
         .insert(plans)

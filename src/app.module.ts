@@ -1,56 +1,16 @@
-import { BillingService } from './subscriptions/billing.service.js';
-import { SyncService } from './sync/sync.service.js';
-import { AiService } from './ai/ai.service.js';
-import { MeterService } from './ai/meter.service.js';
-import { PlansService } from './sync/plans.service.js';
-import { AccountsService } from './accounts/accounts.service.js';
-import { Module, Global } from '@nestjs/common';
+import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { ScheduleModule } from '@nestjs/schedule';
+import { AccountsModule } from './accounts/accounts.module.js';
+import { AiModule } from './ai/ai.module.js';
+import { BillingModule } from './billing/billing.module.js';
+import { DatabaseModule } from './database/database.module.js';
 import { HealthModule } from './health/health.module.js';
-import { DatabaseService } from './database/database.service.js';
-import { SessionGuard } from './auth/session.js';
-import { Storage } from './accounts/storage.js';
-import { AccountsController } from './accounts/accounts.controller.js';
-import { SyncController } from './sync/sync.controller.js';
-import { PlansController } from './sync/plans.controller.js';
-import { BillingController } from './subscriptions/billing.controller.js';
-import { Jobs, ResearchController } from './email/jobs.js';
-import { GeminiAdapter } from './ai/gemini.adapter.js';
-import { Models, MODEL_ADAPTERS } from './ai/models.js';
-import { AiController } from './ai/ai.controller.js';
+import { MaintenanceModule } from './maintenance/maintenance.module.js';
+import { PlansModule } from './plans/plans.module.js';
+import { ResearchModule } from './research/research.module.js';
+import { SyncModule } from './sync/sync.module.js';
 
-@Global()
-@Module({
-  providers: [DatabaseService, SessionGuard, Storage],
-  exports: [DatabaseService, SessionGuard, Storage],
-})
-class PlatformModule {}
-@Module({
-  controllers: [AiController],
-  providers: [
-    GeminiAdapter,
-    {
-      provide: MODEL_ADAPTERS,
-      inject: [GeminiAdapter],
-      useFactory: (gemini: GeminiAdapter) => [gemini],
-    },
-    Models,
-    AiService,
-    MeterService,
-  ],
-})
-class AiModule {}
-@Module({
-  controllers: [SyncController, PlansController],
-  providers: [PlansService, SyncService],
-})
-class ReadingModule {}
-@Module({
-  controllers: [BillingController, AccountsController, ResearchController],
-  providers: [Jobs, AccountsService, BillingService],
-})
-class AccountsModule {}
 @Module({
   imports: [
     ConfigModule.forRoot({
@@ -62,11 +22,15 @@ class AccountsModule {}
           : ['.env'],
     }),
     ScheduleModule.forRoot(),
-    PlatformModule,
+    DatabaseModule,
     HealthModule,
     AiModule,
-    ReadingModule,
+    SyncModule,
+    PlansModule,
+    BillingModule,
     AccountsModule,
+    ResearchModule,
+    MaintenanceModule,
   ],
 })
 export class AppModule {}

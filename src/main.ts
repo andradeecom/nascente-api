@@ -1,7 +1,7 @@
 import { validateEnvironment } from './config.js';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module.js';
-import { mountAuth } from './auth/mount-auth.js';
+import { configureApp } from './configure-app.js';
 import { setupSwagger } from './swagger.js';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 
@@ -10,7 +10,7 @@ async function bootstrap() {
     bodyParser: false,
   });
   validateEnvironment(process.env);
-  mountAuth(app);
+  configureApp(app);
   setupSwagger(app);
   app.enableShutdownHooks();
   await app.listen(process.env.PORT ?? 3000);
