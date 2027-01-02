@@ -56,6 +56,7 @@ it('extracts the last model output and usage without retaining prompts', async (
   vi.stubEnv('GOOGLE_GEMINI_API_KEY', 'fixture');
   const fetch = vi.fn().mockResolvedValue(
     Response.json({
+      status: 'completed',
       steps: [
         {
           type: 'model_output',
@@ -73,12 +74,65 @@ it('extracts the last model output and usage without retaining prompts', async (
     text: 'ab',
     inputTokens: 10,
     outputTokens: 2,
+    thoughtTokens: 0,
   });
   expect(JSON.parse(fetch.mock.calls[0][1].body)).toMatchObject({
     model: 'test',
     store: false,
     input: 'passage',
   });
+});
+const interaction = (status: string, usage: Record<string, number> = {}) =>
+  Response.json({
+    status,
+    steps: [
+      { type: 'model_output', content: [{ type: 'text', text: 'Partial' }] },
+    ],
+    usage: { total_input_tokens: 7, total_output_tokens: 23, ...usage },
+  });
+
+it.each([
+  [{ total_thought_tokens: 49 }, 49, 0.0005505],
+  [{ total_thought_tokens: 0 }, 0, 0.000183],
+  [{}, 0, 0.000183],
+])(
+  'bills thinking tokens as output once (%o)',
+  async (usage, thoughtTokens, cost) => {
+    vi.stubEnv('GOOGLE_GEMINI_API_KEY', 'fixture');
+    vi.stubEnv('AI_STUDY_MODEL', '');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(interaction('completed', usage)),
+    );
+    const result = await new Models([new GeminiAdapter()])
+      .select('study')
+      .generate(request, 'user', 'explain', 'pt');
+    expect(result).toMatchObject({ outputTokens: 23, thoughtTokens });
+    expect(result.cost).toBeCloseTo(cost, 12);
+  },
+);
+it('warns when an override prices the default model below its current rates', () => {
+  vi.stubEnv(
+    'AI_STUDY_MODEL',
+    JSON.stringify({
+      provider: 'gemini',
+      model: 'gemini-3.8-flash',
+      inputPerMillion: 0.75,
+      outputPerMillion: 3.75,
+    }),
+  );
+  vi.stubEnv('AI_PLAN_MODEL', '');
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  try {
+    new Models([new GeminiAdapter()]);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(String(warn.mock.calls[0][0]))).toMatchObject({
+      event: 'ai_model_rates_outdated',
+      variable: 'AI_STUDY_MODEL',
+    });
+  } finally {
+    warn.mockRestore();
+  }
 });
 it('logs a correlated provider failure without logging request or response content', async () => {
   vi.stubEnv('GOOGLE_GEMINI_API_KEY', 'fixture-secret');

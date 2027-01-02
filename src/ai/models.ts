@@ -23,10 +23,15 @@ export interface Generation {
   jsonSchema?: Record<string, unknown>;
 }
 
-export interface Completion {
-  text: string;
+export interface Usage {
   inputTokens: number;
   outputTokens: number;
+  /** Billed as output, but not part of `outputTokens`. */
+  thoughtTokens?: number;
+}
+
+export interface Completion extends Usage {
+  text: string;
 }
 
 export interface ModelAdapter {
@@ -46,8 +51,8 @@ const settings = z.object({
 const defaults = {
   provider: 'gemini',
   model: 'gemini-3.8-flash',
-  inputPerMillion: 0.75,
-  outputPerMillion: 3.75,
+  inputPerMillion: 1.5,
+  outputPerMillion: 7.5,
 };
 
 @Injectable()
@@ -55,8 +60,20 @@ export class Models {
   constructor(
     @Inject(MODEL_ADAPTERS) private readonly adapters: readonly ModelAdapter[],
   ) {
-    this.select('study');
-    this.select('plan');
+    for (const feature of ['study', 'plan'] as const) {
+      const config = this.select(feature);
+      if (
+        config.model === defaults.model &&
+        (config.inputPerMillion < defaults.inputPerMillion ||
+          config.outputPerMillion < defaults.outputPerMillion)
+      )
+        console.warn(
+          JSON.stringify({
+            event: 'ai_model_rates_outdated',
+            variable: 'AI_' + feature.toUpperCase() + '_MODEL',
+          }),
+        );
+    }
   }
   select(feature: 'study' | 'plan') {
     const raw = process.env['AI_' + feature.toUpperCase() + '_MODEL'];
@@ -77,7 +94,8 @@ export class Models {
           result = await adapter.generate(config.model, input);
           const cost =
             (result.inputTokens * config.inputPerMillion +
-              result.outputTokens * config.outputPerMillion) /
+              (result.outputTokens + (result.thoughtTokens ?? 0)) *
+                config.outputPerMillion) /
             1000000;
           return { ...result, cost };
         } catch (error) {

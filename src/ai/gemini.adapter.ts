@@ -9,6 +9,7 @@ const interaction = z.object({
   usage: z.object({
     total_input_tokens: z.int().nonnegative(),
     total_output_tokens: z.int().nonnegative(),
+    total_thought_tokens: z.int().nonnegative().default(0),
   }),
 });
 
@@ -130,6 +131,7 @@ export class GeminiAdapter implements ModelAdapter {
       text,
       inputTokens: usage.total_input_tokens,
       outputTokens: usage.total_output_tokens,
+      thoughtTokens: usage.total_thought_tokens,
     };
   }
 }
