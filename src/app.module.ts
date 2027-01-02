@@ -7,8 +7,6 @@ import { AccountsService } from './accounts/accounts.service.js';
 import { Module, Global } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { ScheduleModule } from '@nestjs/schedule';
-import { AppController } from './app.controller.js';
-import { AppService } from './app.service.js';
 import { HealthModule } from './health/health.module.js';
 import { DatabaseService } from './database/database.service.js';
 import { SessionGuard } from './auth/session.js';
@@ -70,7 +68,5 @@ class AccountsModule {}
     ReadingModule,
     AccountsModule,
   ],
-  controllers: [AppController],
-  providers: [AppService],
 })
 export class AppModule {}
