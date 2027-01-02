@@ -4,7 +4,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import request from 'supertest';
 import { eq } from 'drizzle-orm';
 import { AppModule } from '../src/app.module.js';
-import { mountAuth } from '../src/auth/mount-auth.js';
+import { configureApp } from '../src/configure-app.js';
 import { DatabaseService } from '../src/database/database.service.js';
 import { user } from '../src/database/schema.js';
 
@@ -25,7 +25,7 @@ describe('email authentication (e2e)', () => {
     app = module.createNestApplication<NestExpressApplication>({
       bodyParser: false,
     });
-    mountAuth(app);
+    configureApp(app);
     await app.init();
   });
 
@@ -83,7 +83,7 @@ describe('email authentication (e2e)', () => {
       bodyParser: false,
     });
     try {
-      mountAuth(lockedApp);
+      configureApp(lockedApp);
       await lockedApp.init();
       await request(lockedApp.getHttpServer())
         .post('/v1/auth/sign-up/email')

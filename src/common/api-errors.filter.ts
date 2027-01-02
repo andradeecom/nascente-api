@@ -1,7 +1,7 @@
 import { Catch, HttpException } from '@nestjs/common';
 import type { ArgumentsHost, ExceptionFilter } from '@nestjs/common';
 import type { Response } from 'express';
-import { AiGenerationFailure } from './ai/models.js';
+import { AiGenerationFailure } from '../ai/models.js';
 
 @Catch()
 export class ApiErrors implements ExceptionFilter {

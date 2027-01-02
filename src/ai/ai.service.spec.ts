@@ -1,5 +1,5 @@
 import { AiService } from './ai.service.js';
-import type { Principal } from '../auth/session.js';
+import type { Principal } from '../auth/principal.js';
 
 it('requests a simple plan schema while validating the generated plan locally', async () => {
   const generate = vi.fn().mockResolvedValue({

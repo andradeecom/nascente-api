@@ -1,9 +1,10 @@
 import { z } from 'zod';
-import { CHAPTER_COUNTS } from './prompts.js';
+import { locale } from '../common/locale.js';
+import { preview } from '../plans/plans.schemas.js';
 
-const locale = z.enum(['pt', 'es', 'en']);
 const coordinate = z.int().min(0).max(200000);
 
+// The field order is part of the cache key (see AiService): do not reorder.
 export const study = z.strictObject({
   translationId: z.string().trim().min(1).max(64),
   bookId: coordinate,
@@ -22,23 +23,10 @@ export const study = z.strictObject({
   locale,
 });
 
-export const plan = z.strictObject({
+export const planRequest = z.strictObject({
   topic: z.string().trim().min(1).max(200),
   days: z.int().min(3).max(40),
   locale,
-});
-
-const day = z.object({
-  day: z.int().positive(),
-  book_id: z.int().min(1).max(66),
-  chapter_start: z.int().positive(),
-  chapter_end: z.int().positive(),
-});
-
-export const preview = z.object({
-  title: z.string().trim().min(1).max(200),
-  description: z.string().max(500),
-  days: z.array(day).min(1).max(42),
 });
 
 // Keep provider constraints simple; preview and validDays enforce the full contract.
@@ -64,19 +52,19 @@ export const planGenerationSchema = {
   required: ['title', 'description', 'days'],
 };
 
-export const save = preview.extend({
-  locale,
-  days: z
-    .array(day.extend({ ref_label: z.string().trim().min(1).max(150) }))
-    .min(1)
-    .max(42),
+export const generation = z.object({
+  content: z.string(),
+  fromCache: z.boolean(),
 });
 
-export function validDays(days: z.infer<typeof day>[]) {
-  return days.every(
-    (d, i) =>
-      d.day === i + 1 &&
-      d.chapter_start <= d.chapter_end &&
-      d.chapter_end <= CHAPTER_COUNTS[d.book_id - 1],
-  );
-}
+export const planPreview = preview.extend({ totalDays: z.number() });
+
+export const usageSummary = z.object({
+  cycle: z.string(),
+  resetAt: z.string(),
+  cost: z.number(),
+  calls: z.number(),
+  plans: z.number(),
+  ceiling: z.number(),
+  limit: z.number(),
+});

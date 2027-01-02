@@ -4,6 +4,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { z } from 'zod';
+import { captureGeneration } from './analytics.js';
 import { GeminiFailure } from './gemini.adapter.js';
 
 export class AiGenerationFailure extends ServiceUnavailableException {
@@ -95,32 +96,15 @@ export class Models {
               error instanceof GeminiFailure ? error.networkCode : undefined,
           });
         } finally {
-          const { POSTHOG_API_KEY, POSTHOG_HOST } = process.env;
-          if (POSTHOG_API_KEY)
-            void fetch(
-              (POSTHOG_HOST || 'https://eu.i.posthog.com') + '/capture/',
-              {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                signal: AbortSignal.timeout(3000),
-                body: JSON.stringify({
-                  api_key: POSTHOG_API_KEY,
-                  event: '$ai_generation',
-                  properties: {
-                    distinct_id: user,
-                    $ai_trace_id: crypto.randomUUID(),
-                    $ai_provider: config.provider,
-                    $ai_model: config.model,
-                    $ai_input_tokens: result?.inputTokens,
-                    $ai_output_tokens: result?.outputTokens,
-                    $ai_latency: (Date.now() - start) / 1000,
-                    $ai_is_error: !result,
-                    prompt_type: kind,
-                    locale,
-                  },
-                }),
-              },
-            ).catch(() => undefined);
+          captureGeneration({
+            user,
+            provider: config.provider,
+            model: config.model,
+            kind,
+            locale,
+            startedAt: start,
+            result,
+          });
         }
       },
     };
