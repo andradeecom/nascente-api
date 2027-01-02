@@ -23,7 +23,7 @@ import request from 'supertest';
 import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/configure-app.js';
 import { DatabaseService } from '../src/database/database.service.js';
-import { GeminiAdapter } from '../src/ai/gemini.adapter.js';
+import { GeminiAdapter, GeminiFailure } from '../src/ai/gemini.adapter.js';
 import { S3Client } from '@aws-sdk/client-s3';
 import sharp from 'sharp';
 import { MaintenanceService } from '../src/maintenance/maintenance.service.js';
@@ -269,15 +269,18 @@ describe('application contracts', () => {
       text: 'Answer',
       inputTokens: 100,
       outputTokens: 20,
+      thoughtTokens: 40,
     });
+    generate.mockRejectedValueOnce(new GeminiFailure('incomplete'));
+    await run().expect(503);
     expect((await run().expect(201)).body.fromCache).toBe(false);
     expect((await run().expect(201)).body.fromCache).toBe(true);
-    expect(generate).toHaveBeenCalledTimes(1);
+    expect(generate).toHaveBeenCalledTimes(2);
     const usage = await http()
       .get('/v1/ai/usage')
       .set('Cookie', cookie)
       .expect(200);
-    expect(usage.body.cost).toBeCloseTo(0.00015, 8);
+    expect(usage.body.cost).toBeCloseTo(0.0006, 8);
     const gate = deferred<{
       text: string;
       inputTokens: number;
@@ -389,11 +392,12 @@ describe('application contracts', () => {
       text: JSON.stringify({ title: 'Hope', description: 'Test', days }),
       inputTokens: 50,
       outputTokens: 100,
+      thoughtTokens: 60,
     });
     expect((await run().expect(201)).body.totalDays).toBe(3);
-    expect(
-      (await http().get('/v1/ai/usage').set('Cookie', cookie)).body,
-    ).toMatchObject({ plans: 1, calls: 2 });
+    const usage = (await http().get('/v1/ai/usage').set('Cookie', cookie)).body;
+    expect(usage).toMatchObject({ plans: 1, calls: 2 });
+    expect(usage.cost).toBeCloseTo(0.00144, 8);
     await db.db
       .update(planUsage)
       .set({ count: 10 })

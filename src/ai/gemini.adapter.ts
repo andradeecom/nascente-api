@@ -1,14 +1,16 @@
 import { Injectable } from '@nestjs/common';
 import { z } from 'zod';
-import type { Generation, ModelAdapter } from './models.js';
+import type { Generation, ModelAdapter, Usage } from './models.js';
 
 const interaction = z.object({
-  steps: z.array(
-    z.object({ type: z.string(), content: z.unknown().optional() }),
-  ),
+  status: z.string(),
+  steps: z
+    .array(z.object({ type: z.string(), content: z.unknown().optional() }))
+    .default([]),
   usage: z.object({
     total_input_tokens: z.int().nonnegative(),
     total_output_tokens: z.int().nonnegative(),
+    total_thought_tokens: z.int().nonnegative().default(0),
   }),
 });
 
@@ -19,10 +21,12 @@ export class GeminiFailure extends Error {
       | 'provider_http'
       | 'network'
       | 'invalid_response'
-      | 'empty_response',
+      | 'empty_response'
+      | 'incomplete',
     readonly status?: number,
     readonly providerCode?: string,
     readonly networkCode?: string,
+    readonly usage?: Usage,
   ) {
     super(reason);
   }
@@ -115,7 +119,20 @@ export class GeminiAdapter implements ModelAdapter {
     } catch {
       throw new GeminiFailure('invalid_response');
     }
-    const { steps, usage } = parsed;
+    const { status, steps } = parsed;
+    const usage = {
+      inputTokens: parsed.usage.total_input_tokens,
+      outputTokens: parsed.usage.total_output_tokens,
+      thoughtTokens: parsed.usage.total_thought_tokens,
+    };
+    if (status !== 'completed')
+      throw new GeminiFailure(
+        'incomplete',
+        undefined,
+        status,
+        undefined,
+        usage,
+      );
     const partsResult = z
       .array(z.object({ type: z.string(), text: z.string().optional() }))
       .safeParse(steps.findLast((s) => s.type === 'model_output')?.content);
@@ -126,10 +143,6 @@ export class GeminiAdapter implements ModelAdapter {
       .join('')
       .trim();
     if (!text) throw new GeminiFailure('empty_response');
-    return {
-      text,
-      inputTokens: usage.total_input_tokens,
-      outputTokens: usage.total_output_tokens,
-    };
+    return { text, ...usage };
   }
 }

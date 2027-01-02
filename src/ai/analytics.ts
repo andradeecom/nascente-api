@@ -1,3 +1,5 @@
+import type { Usage } from './models.js';
+
 /** Reports one model call to PostHog, if configured. Never blocks or fails. */
 export function captureGeneration(call: {
   user: string;
@@ -6,7 +8,8 @@ export function captureGeneration(call: {
   kind: string;
   locale: string;
   startedAt: number;
-  result?: { inputTokens: number; outputTokens: number };
+  usage?: Usage;
+  failed: boolean;
 }) {
   const { POSTHOG_API_KEY, POSTHOG_HOST } = process.env;
   if (!POSTHOG_API_KEY) return;
@@ -22,10 +25,11 @@ export function captureGeneration(call: {
         $ai_trace_id: crypto.randomUUID(),
         $ai_provider: call.provider,
         $ai_model: call.model,
-        $ai_input_tokens: call.result?.inputTokens,
-        $ai_output_tokens: call.result?.outputTokens,
+        $ai_input_tokens: call.usage?.inputTokens,
+        $ai_output_tokens: call.usage?.outputTokens,
+        $ai_reasoning_tokens: call.usage?.thoughtTokens,
         $ai_latency: (Date.now() - call.startedAt) / 1000,
-        $ai_is_error: !call.result,
+        $ai_is_error: call.failed,
         prompt_type: call.kind,
         locale: call.locale,
       },
