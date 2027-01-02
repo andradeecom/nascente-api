@@ -23,7 +23,7 @@ import request from 'supertest';
 import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/configure-app.js';
 import { DatabaseService } from '../src/database/database.service.js';
-import { GeminiAdapter } from '../src/ai/gemini.adapter.js';
+import { GeminiAdapter, GeminiFailure } from '../src/ai/gemini.adapter.js';
 import { S3Client } from '@aws-sdk/client-s3';
 import sharp from 'sharp';
 import { MaintenanceService } from '../src/maintenance/maintenance.service.js';
@@ -271,9 +271,11 @@ describe('application contracts', () => {
       outputTokens: 20,
       thoughtTokens: 40,
     });
+    generate.mockRejectedValueOnce(new GeminiFailure('incomplete'));
+    await run().expect(503);
     expect((await run().expect(201)).body.fromCache).toBe(false);
     expect((await run().expect(201)).body.fromCache).toBe(true);
-    expect(generate).toHaveBeenCalledTimes(1);
+    expect(generate).toHaveBeenCalledTimes(2);
     const usage = await http()
       .get('/v1/ai/usage')
       .set('Cookie', cookie)
